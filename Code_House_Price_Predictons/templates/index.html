@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI House Price Predictor</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --bg-color: #0f172a;
+            --surface: rgba(30, 41, 59, 0.7);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .container {
+            background: var(--surface);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            padding: 40px;
+            width: 100%;
+            max-width: 500px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            animation: slideUp 0.6s ease-out;
+        }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        h1 { font-size: 28px; font-weight: 700; margin-bottom: 8px; text-align: center; background: linear-gradient(to right, #a855f7, #6366f1); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        p.subtitle { text-align: center; color: var(--text-muted); margin-bottom: 30px; font-size: 14px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group.full { grid-column: span 2; }
+        label { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+        input, select { width: 100%; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255, 255, 255, 0.1); color: white; padding: 12px 16px; border-radius: 12px; font-size: 15px; font-family: 'Inter', sans-serif; transition: all 0.3s ease; outline: none; }
+        input:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2); }
+        button { background: var(--primary); color: white; border: none; padding: 16px; width: 100%; border-radius: 12px; font-size: 16px; font-weight: 600; cursor: pointer; transition: all 0.3s ease; display: flex; justify-content: center; align-items: center; gap: 8px; }
+        button:hover { background: var(--primary-hover); transform: translateY(-2px); box-shadow: 0 10px 20px -10px var(--primary); }
+        button:active { transform: translateY(0); }
+        .result-box { margin-top: 30px; background: rgba(99, 102, 241, 0.1); border: 1px solid rgba(99, 102, 241, 0.2); border-radius: 16px; padding: 25px; text-align: center; display: none; animation: fadeIn 0.5s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        .result-title { font-size: 14px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px; }
+        .result-value { font-size: 42px; font-weight: 700; color: white; }
+        .result-unit { font-size: 18px; color: var(--primary); font-weight: 500; }
+        
+        /* Loading Spinner */
+        .loader { border: 3px solid rgba(255,255,255,0.3); border-radius: 50%; border-top: 3px solid white; width: 20px; height: 20px; animation: spin 1s linear infinite; display: none; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* Mobile Responsiveness */
+        @media (max-width: 500px) {
+            .container { padding: 25px 20px; border-radius: 20px; }
+            .grid { grid-template-columns: 1fr; gap: 12px; }
+            .form-group.full { grid-column: span 1; }
+            body { padding: 15px; }
+            h1 { font-size: 24px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>AI House Price</h1>
+    <p class="subtitle">Dự báo giá nhà bằng TensorFlow Lite</p>
+    
+    <form id="predictForm">
+        <div class="grid">
+            <div class="form-group">
+                <label>Diện tích (m²)</label>
+                <input type="number" id="Area" value="50" step="0.1" required>
+            </div>
+            <div class="form-group">
+                <label>Số tầng</label>
+                <input type="number" id="Floors" value="2" required>
+            </div>
+            <div class="form-group">
+                <label>Phòng ngủ</label>
+                <input type="number" id="Bedrooms" value="2" required>
+            </div>
+            <div class="form-group">
+                <label>Phòng tắm</label>
+                <input type="number" id="Bathrooms" value="2" required>
+            </div>
+            <div class="form-group full">
+                <label>Mặt tiền (m)</label>
+                <input type="number" id="Frontage" value="5" step="0.1" required>
+            </div>
+            <div class="form-group">
+                <label>Đường vào (m)</label>
+                <input type="number" id="Access Road" value="5" step="0.1" required>
+            </div>
+            <div class="form-group">
+                <label>Pháp lý</label>
+                <select id="Legal status">
+                    <option value="Have certificate">Sổ đỏ/Sổ hồng (Have cert)</option>
+                    <option value="Sale contract">Hợp đồng mua bán</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Hướng nhà</label>
+                <select id="House direction">
+                    <option value="Đông - Nam">Đông - Nam</option>
+                    <option value="Tây - Nam">Tây - Nam</option>
+                    <option value="Đông - Bắc">Đông - Bắc</option>
+                    <option value="Tây - Bắc">Tây - Bắc</option>
+                    <option value="Đông">Đông</option>
+                    <option value="Tây">Tây</option>
+                    <option value="Nam">Nam</option>
+                    <option value="Bắc">Bắc</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Hướng ban công</label>
+                <select id="Balcony direction">
+                    <option value="Đông - Nam">Đông - Nam</option>
+                    <option value="Tây - Nam">Tây - Nam</option>
+                    <option value="Đông - Bắc">Đông - Bắc</option>
+                    <option value="Tây - Bắc">Tây - Bắc</option>
+                    <option value="Đông">Đông</option>
+                    <option value="Tây">Tây</option>
+                    <option value="Nam">Nam</option>
+                    <option value="Bắc">Bắc</option>
+                </select>
+            </div>
+            <div class="form-group full">
+                <label>Nội thất</label>
+                <select id="Furniture state">
+                    <option value="Full">Đầy đủ (Full)</option>
+                    <option value="Basic">Cơ bản (Basic)</option>
+                </select>
+            </div>
+        </div>
+        <button type="submit" id="submitBtn">
+            <span id="btnText">Dự Báo Giá Trị</span>
+            <div class="loader" id="loader"></div>
+        </button>
+    </form>
+
+    <div class="result-box" id="resultBox">
+        <div class="result-title">Giá Trị Ước Tính</div>
+        <div class="result-value" id="priceValue">0.00 <span class="result-unit">Tỷ VNĐ</span></div>
+    </div>
+</div>
+
+<script>
+    document.getElementById('predictForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btnText = document.getElementById('btnText');
+        const loader = document.getElementById('loader');
+        const resultBox = document.getElementById('resultBox');
+        const priceValue = document.getElementById('priceValue');
+        
+        btnText.style.display = 'none';
+        loader.style.display = 'block';
+        resultBox.style.display = 'none';
+        
+        const data = {
+            'Area': document.getElementById('Area').value,
+            'Floors': document.getElementById('Floors').value,
+            'Bedrooms': document.getElementById('Bedrooms').value,
+            'Bathrooms': document.getElementById('Bathrooms').value,
+            'Frontage': document.getElementById('Frontage').value,
+            'Access Road': document.getElementById('Access Road').value,
+            'House direction': document.getElementById('House direction').value,
+            'Balcony direction': document.getElementById('Balcony direction').value,
+            'Legal status': document.getElementById('Legal status').value,
+            'Furniture state': document.getElementById('Furniture state').value
+        };
+
+        try {
+            const response = await fetch('/predict', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            const resData = await response.json();
+            
+            if (resData.success) {
+                priceValue.innerHTML = `${resData.price} <span class="result-unit">Tỷ VNĐ</span>`;
+                resultBox.style.display = 'block';
+            } else {
+                alert('Lỗi: ' + resData.error);
+            }
+        } catch (error) {
+            alert('Lỗi kết nối máy chủ!');
+        } finally {
+            btnText.style.display = 'block';
+            loader.style.display = 'none';
+        }
+    });
+</script>
+
+</body>
+</html>
