@@ -6,11 +6,23 @@ from flask import Flask, request, jsonify, render_template_string
 
 app = Flask(__name__)
 
-# Base path for models
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-diab_model_path = os.path.join(BASE_DIR, 'Code_Diabets', 'diabetes.sav')
-house_model_path = os.path.join(BASE_DIR, 'Code_House_Price_Predictons', 'house_price_model.pkl')
-house_scaler_path = os.path.join(BASE_DIR, 'Code_House_Price_Predictons', 'scaler.pkl')
+# Helper to resolve model paths dynamically for local and Vercel environments
+def find_model_file(*path_segments):
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    candidates = [
+        os.path.join(base_dir, *path_segments),
+        os.path.join(os.getcwd(), *path_segments),
+        os.path.join(os.path.dirname(__file__), *path_segments),
+        os.path.join(os.path.dirname(__file__), "..", *path_segments),
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            return path
+    return os.path.join(base_dir, *path_segments)
+
+diab_model_path = find_model_file('Code_Diabetes', 'diabetes.sav')
+house_model_path = find_model_file('Code_House_Price_Predictons', 'house_price_model.pkl')
+house_scaler_path = find_model_file('Code_House_Price_Predictons', 'scaler.pkl')
 
 # Load models
 diab_model = None
@@ -21,6 +33,8 @@ try:
     if os.path.exists(diab_model_path):
         with open(diab_model_path, 'rb') as f:
             diab_model = pickle.load(f)
+    else:
+        print("Diab model path does not exist:", diab_model_path)
 except Exception as e:
     print("Diab model load err:", e)
 
@@ -177,11 +191,20 @@ HTML_TEMPLATE = """
                 Insulin: parseFloat(document.getElementById('Insulin').value),
                 DiabetesPedigreeFunction: parseFloat(document.getElementById('DPF').value)
             };
-            const res = await fetch('/api/diabetes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-            const data = await res.json();
             const card = document.getElementById('diabResult');
             card.style.display = 'block';
-            card.innerHTML = `<h3 style="color:#38bdf8; margin-bottom:8px;">Kết quả Chẩn đoán:</h3><p>Xác suất Nguy cơ: <strong>${(data.probability*100).toFixed(1)}%</strong> | Trạng thái: <strong>${data.prediction === 1 ? '🔴 DƯƠNG TÍNH / NGUY CƠ CAO' : '🟢 ÂM TÍNH / AN TOÀN'}</strong></p>`;
+            try {
+                const res = await fetch('/api/diabetes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                const data = await res.json();
+                if (!res.ok || data.error || data.probability === undefined) {
+                    card.innerHTML = `<h3 style="color:#ef4444; margin-bottom:8px;">❌ Lỗi Chẩn đoán:</h3><p style="color:#f87171;">${data.error || 'Không thể tải được mô hình hoặc tính toán kết quả.'}</p>`;
+                    return;
+                }
+                const prob = (data.probability * 100).toFixed(1);
+                card.innerHTML = `<h3 style="color:#38bdf8; margin-bottom:8px;">Kết quả Chẩn đoán:</h3><p>Xác suất Nguy cơ: <strong style="color:${data.prediction === 1 ? '#f87171' : '#4ade80'};">${prob}%</strong> | Trạng thái: <strong>${data.prediction === 1 ? '🔴 DƯƠNG TÍNH / NGUY CƠ CAO' : '🟢 ÂM TÍNH / AN TOÀN'}</strong></p>`;
+            } catch (err) {
+                card.innerHTML = `<h3 style="color:#ef4444; margin-bottom:8px;">❌ Lỗi Kết nối:</h3><p style="color:#f87171;">${err.message}</p>`;
+            }
         });
 
         document.getElementById('houseForm').addEventListener('submit', async (e) => {
@@ -194,11 +217,19 @@ HTML_TEMPLATE = """
                 Bedrooms: parseFloat(document.getElementById('Bedrooms').value),
                 Bathrooms: parseFloat(document.getElementById('Bathrooms').value)
             };
-            const res = await fetch('/api/house-price', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-            const data = await res.json();
             const card = document.getElementById('houseResult');
             card.style.display = 'block';
-            card.innerHTML = `<h3 style="color:#38bdf8; margin-bottom:8px;">Kết quả Định giá:</h3><p>Giá dự báo: <strong style="font-size:22px; color:#4ade80;">${data.prediction.toFixed(2)} Tỷ VNĐ</strong> | Đơn giá: <strong>${data.unit_price.toFixed(1)} Triệu/m²</strong></p>`;
+            try {
+                const res = await fetch('/api/house-price', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                const data = await res.json();
+                if (!res.ok || data.error || data.prediction === undefined) {
+                    card.innerHTML = `<h3 style="color:#ef4444; margin-bottom:8px;">❌ Lỗi Định giá:</h3><p style="color:#f87171;">${data.error || 'Không thể tải được mô hình hoặc tính toán kết quả.'}</p>`;
+                    return;
+                }
+                card.innerHTML = `<h3 style="color:#38bdf8; margin-bottom:8px;">Kết quả Định giá:</h3><p>Giá dự báo: <strong style="font-size:22px; color:#4ade80;">${data.prediction.toFixed(2)} Tỷ VNĐ</strong> | Đơn giá: <strong>${data.unit_price.toFixed(1)} Triệu/m²</strong></p>`;
+            } catch (err) {
+                card.innerHTML = `<h3 style="color:#ef4444; margin-bottom:8px;">❌ Lỗi Kết nối:</h3><p style="color:#f87171;">${err.message}</p>`;
+            }
         });
     </script>
 </body>
